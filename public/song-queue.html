@@ -1,1 +1,116 @@
 
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ส่งเพลง | ร้านเรื่องเหล้า</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  font-family:Arial,sans-serif;
+  background:#080d18;color:white;
+}
+.container{
+  max-width:480px;margin:30px auto;
+  background:#111d31;padding:24px;
+  border:1px solid #168cff;border-radius:16px;
+}
+h1{text-align:center;color:#48b5ff}
+p{text-align:center;color:#a9c9e8}
+label{display:block;margin-top:18px}
+input,select{
+  width:100%;padding:14px;margin-top:8px;
+  border-radius:9px;border:1px solid #3475a9;
+  background:#081426;color:white;font-size:16px;
+}
+button{
+  width:100%;margin-top:22px;padding:15px;
+  border:0;border-radius:9px;
+  background:#168cff;color:white;
+  font-size:18px;font-weight:bold;
+}
+#message{text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎤 ส่งเพลงเข้าคิว</h1>
+  <p>ร้านเรื่องเหล้า คาราโอเกะ</p>
+
+  <form id="songForm">
+    <label>เลือกโต๊ะ</label>
+    <select id="table" required>
+      <option value="">-- เลือกโต๊ะ --</option>
+      <option value="1">โต๊ะ 1</option>
+      <option value="2">โต๊ะ 2</option>
+      <option value="3">โต๊ะ 3</option>
+      <option value="4">โต๊ะ 4</option>
+      <option value="5">โต๊ะ 5</option>
+      <option value="6">โต๊ะ 6</option>
+      <option value="7">โต๊ะ 7</option>
+    </select>
+
+    <label>ชื่อเพลง</label>
+    <input id="title" required maxlength="150"
+      placeholder="พิมพ์ชื่อเพลง">
+
+    <label>ชื่อนักร้อง</label>
+    <input id="singer" required maxlength="80"
+      placeholder="พิมพ์ชื่อผู้ร้อง">
+
+    <button type="submit">ส่งเพลงเข้าคิว</button>
+  </form>
+
+  <div id="message"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const form=document.getElementById("songForm");
+const message=document.getElementById("message");
+
+if(typeof io==="function"){
+  const socket=io();
+
+  form.addEventListener("submit",function(e){
+    e.preventDefault();
+
+    const data={
+      table:Number(document.getElementById("table").value),
+      title:document.getElementById("title").value.trim(),
+      singer:document.getElementById("singer").value.trim()
+    };
+
+    if(!data.table||!data.title||!data.singer){
+      message.textContent="กรุณากรอกข้อมูลให้ครบ";
+      return;
+    }
+
+    message.textContent="กำลังส่งเพลง...";
+
+    socket.emit("queue:add",data,(result)=>{
+      if(result&&result.ok){
+        message.textContent="ส่งเพลงสำเร็จแล้ว!";
+        form.reset();
+      }else{
+        message.textContent=result?.message||"ส่งเพลงไม่สำเร็จ กรุณาลองใหม่";
+      }
+    });
+  });
+
+  socket.on("connect",()=>{
+    message.textContent="🟢 เชื่อมต่อระบบแล้ว";
+  });
+
+  socket.on("disconnect",()=>{
+    message.textContent="🔴 การเชื่อมต่อขาดหาย";
+  });
+}else{
+  message.textContent="ระบบเซิร์ฟเวอร์ยังไม่พร้อม";
+}
+</script>
+</body>
+</html>
+
