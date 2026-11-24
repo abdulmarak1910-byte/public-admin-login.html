@@ -15,42 +15,60 @@ for (let i = 1; i <= 7; i++) {
 }
 
 io.on("connection", (socket) => {
-  console.log("มีผู้ใช้งานเชื่อมต่อ");
-
   socket.emit("queueUpdate", tables);
 
-  socket.on("addSong", (data) => {
+  socket.on("queue:add", (data, callback) => {
     const table = Number(data.table);
-    const song = String(data.song || "").trim();
+    const title = String(data.title || "").trim();
+    const singer = String(data.singer || "").trim();
+
+    const reply = (result) => {
+      if (typeof callback === "function") {
+        callback(result);
+      }
+    };
 
     if (
       !Number.isInteger(table) ||
       table < 1 ||
       table > 7 ||
-      !song
-    ) return;
+      !title ||
+      !singer
+    ) {
+      return reply({
+        ok: false,
+        message: "กรุณาตรวจสอบข้อมูลเพลง"
+      });
+    }
 
     if (tables[table].length >= 2) {
-      socket.emit("queueError", "โต๊ะนี้เต็ม 2 เพลงแล้ว");
-      return;
+      return reply({
+        ok: false,
+        message: "โต๊ะนี้เต็ม 2 เพลงแล้ว"
+      });
     }
 
     tables[table].push({
       id: Date.now() + Math.random(),
-      song: song
+      title: title,
+      singer: singer
     });
 
     io.emit("queueUpdate", tables);
+
+    reply({
+      ok: true,
+      message: "ส่งเพลงสำเร็จแล้ว"
+    });
   });
 
   socket.on("removeSong", (data) => {
     const table = Number(data.table);
-    const id = data.id;
 
     if (!tables[table]) return;
 
     tables[table] = tables[table].filter(
-      item => item.id !== id
+      item => item.id !== data.id
     );
 
     io.emit("queueUpdate", tables);
