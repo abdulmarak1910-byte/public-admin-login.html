@@ -1,4 +1,219 @@
-socket.emit("removeSong", {
-  table: tableNumber,
-  id: song.id
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จัดการคิวเพลง | ร้านเรื่องเหล้า</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: Arial, sans-serif;
+  background: #080d18;
+  color: white;
+}
+
+header {
+  max-width: 1100px;
+  margin: 10px auto 25px;
+  text-align: center;
+}
+
+h1 {
+  color: #48b5ff;
+}
+
+#status {
+  padding: 12px;
+  border-radius: 8px;
+  background: #111d31;
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.tables {
+  max-width: 1100px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 15px;
+}
+
+.table-card {
+  background: #111d31;
+  border: 1px solid #168cff;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.table-card h2 {
+  color: #48b5ff;
+  margin-top: 0;
+  border-bottom: 1px solid #3475a9;
+  padding-bottom: 10px;
+}
+
+.song {
+  background: #081426;
+  border: 1px solid #263d59;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.song-title {
+  font-size: 17px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.singer {
+  color: #a9c9e8;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.remove-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: #e53935;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.empty {
+  color: #71849c;
+  text-align: center;
+  padding: 15px 0;
+}
+
+#clearAll {
+  display: block;
+  max-width: 400px;
+  width: 100%;
+  margin: 25px auto;
+  padding: 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #b71c1c;
+  color: white;
+  font-size: 17px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🎤 ระบบจัดการคิวเพลง</h1>
+  <p>ร้านเรื่องเหล้า คาราโอเกะ</p>
+</header>
+
+<div id="status">กำลังเชื่อมต่อเซิร์ฟเวอร์...</div>
+
+<div class="tables" id="tables"></div>
+
+<button id="clearAll">ล้างคิวเพลงทั้งหมด</button>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+const socket = io();
+
+const tablesElement = document.getElementById("tables");
+const statusElement = document.getElementById("status");
+
+let queueData = {};
+
+function renderQueue(data) {
+  queueData = data || {};
+  tablesElement.innerHTML = "";
+
+  for (let tableNumber = 1; tableNumber <= 7; tableNumber++) {
+    const songs = queueData[tableNumber] || [];
+
+    const card = document.createElement("div");
+    card.className = "table-card";
+
+    const heading = document.createElement("h2");
+    heading.textContent =
+      "โต๊ะ " + tableNumber + " (" + songs.length + "/2 เพลง)";
+    card.appendChild(heading);
+
+    if (songs.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "ยังไม่มีเพลงในคิว";
+      card.appendChild(empty);
+    }
+
+    songs.forEach((song, index) => {
+      const songBox = document.createElement("div");
+      songBox.className = "song";
+
+      const title = document.createElement("div");
+      title.className = "song-title";
+      title.textContent = (index + 1) + ". " + song.title;
+
+      const singer = document.createElement("div");
+      singer.className = "singer";
+      singer.textContent = "นักร้อง: " + song.singer;
+
+      const removeButton = document.createElement("button");
+      removeButton.className = "remove-btn";
+      removeButton.textContent = "นำเพลงออก";
+
+      removeButton.onclick = function() {
+        if (!confirm("นำเพลงนี้ออกจากคิวใช่ไหม?")) {
+          return;
+        }
+
+        socket.emit("removeSong", {
+          table: tableNumber,
+          id: song.id
+        });
+      };
+
+      songBox.appendChild(title);
+      songBox.appendChild(singer);
+      songBox.appendChild(removeButton);
+
+      card.appendChild(songBox);
+    });
+
+    tablesElement.appendChild(card);
+  }
+}
+
+socket.on("connect", function() {
+  statusElement.textContent = "🟢 เชื่อมต่อระบบแล้ว";
 });
+
+socket.on("disconnect", function() {
+  statusElement.textContent = "🔴 การเชื่อมต่อขาดหาย";
+});
+
+socket.on("queueUpdate", function(data) {
+  renderQueue(data);
+});
+
+document.getElementById("clearAll").onclick = function() {
+  if (confirm("ยืนยันล้างคิวเพลงทั้ง 7 โต๊ะ?")) {
+    socket.emit("clearQueue");
+  }
+};
+</script>
+
+</body>
+</html>
