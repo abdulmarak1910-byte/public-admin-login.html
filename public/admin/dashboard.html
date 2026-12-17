@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<title>จัดการคิวเพลง | ร้านเรื่องเหล้า</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111d31;--line:#24466b;--blue:#168cff;--cyan:#72c8ff;--text:#f4f8ff;--muted:#a4b7ce;--green:#67dfb1;--red:#ff9aaa}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#142d4b 0,var(--bg) 65%);color:var(--text);font:15px system-ui,-apple-system,sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:22px 15px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand{color:var(--cyan);font-size:12px;font-weight:800;letter-spacing:.18em}.top h1{margin:5px 0 0;font-size:clamp(22px,4vw,32px)}
+.pill,.stat{border:1px solid var(--line);background:#102039;border-radius:12px;padding:10px 13px;color:var(--cyan)}
+.stats{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0 20px}.stat b{color:white;font-size:19px;margin-left:5px}
+button{border:1px solid #315b84;background:#10243b;color:#e6f5ff;border-radius:9px;padding:9px 12px;font:inherit;cursor:pointer}
+button.primary{background:#087bd1;border-color:#168cff;color:white}button.done{border-color:#247d65;color:var(--green)}button.danger{border-color:#81485a;color:#ffc0cb}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:13px}
+.card{background:linear-gradient(145deg,#14243a,#0d1728);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px #0003}
+.tablehead{display:flex;justify-content:space-between;align-items:center;color:var(--cyan);font-weight:800;font-size:17px;margin-bottom:8px}
+.song{border-top:1px solid #263d5c;padding:13px 0}.songtitle{font-weight:750;overflow-wrap:anywhere;font-size:16px}.meta{font-size:13px;color:var(--muted);margin:5px 0 10px}.actions{display:flex;gap:7px;flex-wrap:wrap}
+.empty{color:var(--muted);padding:15px 0;font-size:14px}.status{font-size:11px;border-radius:20px;padding:4px 8px;background:#243b54;color:#c6e8ff}.status.playing{background:#164638;color:#a1f1d0}
+.toolbar{display:flex;justify-content:flex-end;margin:0 0 12px}.notice{color:var(--muted);font-size:13px;margin-top:16px}
+.hidden{display:none!important}@media(max-width:480px){.wrap{padding:17px 12px 35px}.top{align-items:flex-start}.top button{padding:8px 10px}.stat{flex:1;min-width:130px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div><div class="brand">RUEANGLAO KARAOKE</div><h1>จัดการคิวเพลง</h1></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="pill" id="connection">กำลังเชื่อมต่อ...</span>
+      <button id="logout">ออกจากระบบ</button>
+    </div>
+  </header>
+  <section class="stats">
+    <div class="stat">เพลงทั้งหมด <b id="total">0</b></div>
+    <div class="stat">กำลังร้อง <b id="playing">0</b></div>
+    <div class="stat">7 โต๊ะ · โต๊ะละไม่เกิน 2 เพลง</div>
+  </section>
+  <div class="toolbar"><button class="danger" id="clear">ล้างคิวทั้งหมด</button></div>
+  <section id="tables" class="grid" aria-live="polite"></section>
+  <p class="notice">หน้าจอนี้อัปเดตคิวอัตโนมัติเมื่อมีลูกค้าส่งเพลงเข้ามา</p>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+let csrfToken="";
+const $=id=>document.getElementById(id);
+async function api(url,options={}){
+  const headers={"Content-Type":"application/json",...(options.headers||{})};
+  if(csrfToken)headers["x-csrf-token"]=csrfToken;
+  const response=await fetch(url,{...options,headers,credentials:"same-origin"});
+  const data=await response.json().catch(()=>({}));
+  if(response.status===401){location.href="/admin/login.html";throw new Error("กรุณาเข้าสู่ระบบใหม่")}
+  if(!response.ok)throw new Error(data.error||data.message||"เกิดข้อผิดพลาด");
+  return data;
+}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(songs){
+  songs=Array.isArray(songs)?songs:[];
+  $("total").textContent=songs.length;
+  $("playing").textContent=songs.filter(s=>s.status==="playing").length;
+  const root=$("tables");root.innerHTML="";
+  for(let table=1;table<=7;table++){
+    const mine=songs.filter(song=>Number(song.table_no)===table);
+    const card=document.createElement("article");card.className="card";
+    const header=document.createElement("div");header.className="tablehead";
+    header.innerHTML="<span>โต๊ะ "+table+"</span><span>"+mine.length+"/2 เพลง</span>";card.appendChild(header);
+    if(!mine.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="ยังไม่มีเพลงในคิว";card.appendChild(empty)}
+    mine.forEach(song=>{
+      const item=document.createElement("div");item.className="song";
+      item.innerHTML='<div class="songtitle">'+escapeHtml(song.song_title)+'</div><div class="meta">'+escapeHtml(song.singer||"ไม่ระบุชื่อผู้ร้อง")+'</div><div class="actions">'+
+        '<span class="status '+(song.status==="playing"?"playing":"")+'">'+(song.status==="playing"?"กำลังร้อง":"รอร้อง")+'</span>'+
+        (song.status==="waiting"?'<button class="primary" data-status="playing">เริ่มร้อง</button>':'<button class="done" data-status="waiting">กลับไปรอ</button>')+
+        '<button class="danger" data-remove="1">ยกเลิก</button></div>';
+      item.querySelector("[data-status]").addEventListener("click",()=>changeStatus(song.id,item.querySelector("[data-status]").dataset.status));
+      item.querySelector("[data-remove]").addEventListener("click",()=>removeSong(song.id));
+      card.appendChild(item);
+    });
+    root.appendChild(card);
+  }
+}
+async function load(){const data=await api("/api/admin/songs");render(data.songs)}
+async function changeStatus(id,status){try{const data=await api("/api/admin/songs/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});render(data.songs)}catch(error){alert(error.message)}}
+async function removeSong(id){if(!confirm("ยืนยันยกเลิกเพลงนี้หรือไม่?"))return;try{const data=await api("/api/admin/songs/"+encodeURIComponent(id),{method:"DELETE"});render(data.songs)}catch(error){alert(error.message)}}
+$("clear").addEventListener("click",async()=>{if(!confirm("ยืนยันล้างเพลงทั้งหมดทั้ง 7 โต๊ะหรือไม่?"))return;try{const data=await api("/api/admin/songs",{method:"DELETE",body:"{}"});render(data.songs)}catch(error){alert(error.message)}});
+$("logout").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});location.href="/admin/login.html"}catch(error){alert(error.message)}});
+(async()=>{
+  try{
+    const session=await api("/api/session");
+    if(!session.authenticated){location.href="/admin/login.html";return}
+    csrfToken=session.csrfToken||"";
+    await load();
+    const socket=io();
+    socket.on("connect",()=>$("connection").textContent="ออนไลน์ · เรียลไทม์");
+    socket.on("disconnect",()=>$("connection").textContent="กำลังเชื่อมต่อใหม่...");
+    socket.on("queue:updated",data=>render(data.songs));
+  }catch(error){$("connection").textContent=error.message}
+})();
+</script>
+</body>
+</html>
