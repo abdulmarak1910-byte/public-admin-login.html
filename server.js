@@ -37,7 +37,7 @@ if (!sessionOptions.secret) {
   process.exit(1);
 }
 if (pool) {
-  sessionOptions.store = new PgSession({ pool, schemaName: "song_system", tableName: "admin_sessions", createTableIfMissing: true });
+  sessionOptions.store = new PgSession({ pool, tableName: "user_sessions", createTableIfMissing: true });
 }
 const sessionMiddleware = session(sessionOptions);
 app.use(sessionMiddleware);
@@ -46,9 +46,8 @@ io.engine.use(sessionMiddleware);
 const memorySongs = [];
 async function initDatabase() {
   if (!pool) return;
-  await pool.query("CREATE SCHEMA IF NOT EXISTS song_system");
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS song_system.song_queue (
+    CREATE TABLE IF NOT EXISTS song_queue (
       id TEXT PRIMARY KEY,
       table_no INTEGER NOT NULL CHECK (table_no BETWEEN 1 AND 7),
       song_title VARCHAR(150) NOT NULL,
