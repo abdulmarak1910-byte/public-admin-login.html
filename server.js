@@ -57,7 +57,7 @@ async function initDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query("CREATE INDEX IF NOT EXISTS song_queue_table_created_idx ON song_system.song_queue(table_no, created_at)");
+  await pool.query("CREATE INDEX IF NOT EXISTS song_queue_table_created_idx ON song_queue(table_no, created_at)");
 }
 function csrfToken(req) {
   if (!req.session.csrfToken) req.session.csrfToken = crypto.randomBytes(24).toString("hex");
@@ -76,7 +76,7 @@ function requireCsrf(req, res, next) {
 }
 async function getSongs() {
   if (pool) {
-    const result = await pool.query("SELECT id, table_no, song_title, singer, status, created_at FROM song_system.song_queue ORDER BY created_at ASC");
+    const result = await pool.query("SELECT id, table_no, song_title, singer, status, created_at FROM song_queue ORDER BY created_at ASC");
     return result.rows;
   }
   return memorySongs.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
@@ -137,7 +137,10 @@ app.patch("/api/admin/songs/:id", requireAdmin, requireCsrf, async (req, res, ne
   try {
     const status = req.body.status;
     if (!["waiting", "playing"].includes(status)) return res.status(400).json({ error: "สถานะเพลงไม่ถูกต้อง" });
-    if (pool) await pool.query("UPDATE song_system.song_queue SET status=$1 WHERE id=$2", [status, req.params.id]);
+    if (pool) {
+      const result = await pool.query("UPDATE song_queue SET status=$1 WHERE id=$2", [status, req.params.id]);
+      if (result.rowCount === 0) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
+    }
     else {
       const song = memorySongs.find(item => item.id === req.params.id);
       if (!song) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
@@ -149,7 +152,10 @@ app.patch("/api/admin/songs/:id", requireAdmin, requireCsrf, async (req, res, ne
 });
 app.delete("/api/admin/songs/:id", requireAdmin, requireCsrf, async (req, res, next) => {
   try {
-    if (pool) await pool.query("DELETE FROM song_system.song_queue WHERE id=$1", [req.params.id]);
+    if (pool) {
+      const result = await pool.query("DELETE FROM song_queue WHERE id=$1", [req.params.id]);
+      if (result.rowCount === 0) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
+    }
     else {
       const index = memorySongs.findIndex(item => item.id === req.params.id);
       if (index < 0) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
@@ -197,7 +203,7 @@ io.on("connection", socket => {
             return reply({ ok: false, message: "โต๊ะนี้เต็ม 2 เพลงแล้ว กรุณารอรอบถัดไป" });
           }
           await client.query(
-            "INSERT INTO song_system.song_queue(id,table_no,song_title,singer,status) VALUES($1,$2,$3,$4,'waiting')",
+            "INSERT INTO song_queue(id,table_no,song_title,singer,status) VALUES($1,$2,$3,$4,'waiting')",
             [crypto.randomUUID(), table, title, singer]
           );
           await client.query("COMMIT");
