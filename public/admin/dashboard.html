@@ -71,8 +71,9 @@ function render(songs){
       item.innerHTML='<div class="songtitle">'+escapeHtml(song.song_title)+'</div><div class="meta">'+escapeHtml(song.singer||"ไม่ระบุชื่อผู้ร้อง")+'</div><div class="actions">'+
         '<span class="status '+(song.status==="playing"?"playing":"")+'">'+(song.status==="playing"?"กำลังร้อง":"รอร้อง")+'</span>'+
         (song.status==="waiting"?'<button class="primary" data-status="playing">เริ่มร้อง</button>':'<button class="done" data-finish="1">ร้องจบแล้ว</button>')+
-        '<button class="danger" data-remove="1">ยกเลิก</button></div>';
+        '<button data-edit="1">แก้ไข</button><button class="danger" data-remove="1">ยกเลิก</button></div>';
       const startButton=item.querySelector("[data-status]");if(startButton)startButton.addEventListener("click",()=>changeStatus(song.id,startButton.dataset.status));
+      item.querySelector("[data-edit]").addEventListener("click",()=>editSong(song));
       item.querySelector("[data-remove]").addEventListener("click",()=>removeSong(song.id));
       const finish=item.querySelector("[data-finish]");if(finish)finish.addEventListener("click",()=>removeSong(song.id,"ยืนยันบันทึกว่าเพลงนี้ร้องจบแล้วและนำออกจากคิว?"));
       card.appendChild(item);
@@ -81,6 +82,16 @@ function render(songs){
   }
 }
 async function load(){const data=await api("/api/admin/songs");render(data.songs)}
+async function editSong(song){
+  const title=prompt("แก้ไขชื่อเพลง",song.song_title);
+  if(title===null)return;
+  const singer=prompt("แก้ไขชื่อนักร้อง",song.singer||"");
+  if(singer===null)return;
+  try{
+    const data=await api("/api/admin/songs/"+encodeURIComponent(song.id),{method:"PATCH",body:JSON.stringify({song_title:title,singer})});
+    render(data.songs);
+  }catch(error){alert(error.message)}
+}
 async function changeStatus(id,status){try{const data=await api("/api/admin/songs/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});render(data.songs)}catch(error){alert(error.message)}}
 async function removeSong(id,promptText="ยืนยันยกเลิกเพลงนี้หรือไม่?"){if(!confirm(promptText))return;try{const data=await api("/api/admin/songs/"+encodeURIComponent(id),{method:"DELETE"});render(data.songs)}catch(error){alert(error.message)}}
 $("clear").addEventListener("click",async()=>{if(!confirm("ยืนยันล้างเพลงทั้งหมดทั้ง 7 โต๊ะหรือไม่?"))return;try{const data=await api("/api/admin/songs",{method:"DELETE",body:"{}"});render(data.songs)}catch(error){alert(error.message)}});
