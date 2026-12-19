@@ -73,7 +73,8 @@ function render(songs){
         (song.status==="waiting"?'<button class="primary" data-status="playing">เริ่มร้อง</button>':'<button class="done" data-finish="1">ร้องจบแล้ว</button>')+
         '<button class="danger" data-remove="1">ยกเลิก</button></div>';
       item.querySelector("[data-status]").addEventListener("click",()=>changeStatus(song.id,item.querySelector("[data-status]").dataset.status));
-      item.querySelector("[data-remove]").addEventListener("click",()=>removeSong(song.id));\n      const finish=item.querySelector("[data-finish]");if(finish)finish.addEventListener("click",()=>removeSong(song.id,"ยืนยันบันทึกว่าเพลงนี้ร้องจบแล้วและนำออกจากคิว?"));
+      item.querySelector("[data-remove]").addEventListener("click",()=>removeSong(song.id));
+      const finish=item.querySelector("[data-finish]");if(finish)finish.addEventListener("click",()=>removeSong(song.id,"ยืนยันบันทึกว่าเพลงนี้ร้องจบแล้วและนำออกจากคิว?"));
       card.appendChild(item);
     });
     root.appendChild(card);
