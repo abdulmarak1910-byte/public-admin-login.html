@@ -135,16 +135,27 @@ app.get("/api/admin/songs", requireAdmin, async (req, res, next) => {
 });
 app.patch("/api/admin/songs/:id", requireAdmin, requireCsrf, async (req, res, next) => {
   try {
+    const hasStatus = Object.prototype.hasOwnProperty.call(req.body, "status");
+    const hasTitle = Object.prototype.hasOwnProperty.call(req.body, "song_title");
+    const hasSinger = Object.prototype.hasOwnProperty.call(req.body, "singer");
     const status = req.body.status;
-    if (!["waiting", "playing"].includes(status)) return res.status(400).json({ error: "สถานะเพลงไม่ถูกต้อง" });
+    const title = hasTitle ? String(req.body.song_title || "").trim().slice(0, 150) : null;
+    const singer = hasSinger ? String(req.body.singer || "").trim().slice(0, 80) : null;
+    if (!hasStatus && !hasTitle && !hasSinger) return res.status(400).json({ error: "ไม่มีข้อมูลสำหรับแก้ไข" });
+    if (hasStatus && !["waiting", "playing"].includes(status)) return res.status(400).json({ error: "สถานะเพลงไม่ถูกต้อง" });
+    if ((hasTitle && !title) || (hasSinger && !singer)) return res.status(400).json({ error: "ชื่อเพลงและชื่อนักร้องห้ามเว้นว่าง" });
     if (pool) {
-      const result = await pool.query("UPDATE song_queue SET status=$1 WHERE id=$2", [status, req.params.id]);
+      const result = await pool.query(
+        "UPDATE song_queue SET status=COALESCE($1,status), song_title=COALESCE($2,song_title), singer=COALESCE($3,singer) WHERE id=$4",
+        [hasStatus ? status : null, title, singer, req.params.id]
+      );
       if (result.rowCount === 0) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
-    }
-    else {
+    } else {
       const song = memorySongs.find(item => item.id === req.params.id);
       if (!song) return res.status(404).json({ error: "ไม่พบเพลงนี้" });
-      song.status = status;
+      if (hasStatus) song.status = status;
+      if (hasTitle) song.song_title = title;
+      if (hasSinger) song.singer = singer;
     }
     await broadcastQueue();
     res.json({ songs: await getSongs() });
