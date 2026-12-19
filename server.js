@@ -187,10 +187,16 @@ io.on("connection", socket => {
     const reply = value => { if (typeof callback === "function") callback(value); };
     try {
       const table = Number(data.table);
-      const title = String(data.title || "").trim().slice(0, 150);
-      const singer = String(data.singer || "").trim().slice(0, 80);
-      if (!Number.isInteger(table) || table < 1 || table > 7 || !title || !singer) {
-        return reply({ ok: false, message: "กรุณาตรวจสอบข้อมูลเพลงและโต๊ะ" });
+      const songs = Array.isArray(data.songs)
+        ? data.songs.map(song => ({
+            title: String(song?.title || "").trim().slice(0, 150),
+            singer: String(song?.singer || "").trim().slice(0, 80)
+          }))
+        : [{ title: String(data.title || "").trim().slice(0, 150), singer: String(data.singer || "").trim().slice(0, 80) }];
+      if (!Number.isInteger(table) || table < 1 || table > 7 ||
+          songs.length < 1 || songs.length > 2 ||
+          songs.some(song => !song.title || !song.singer)) {
+        return reply({ ok: false, message: "กรุณาตรวจสอบโต๊ะ ชื่อเพลง และชื่อนักร้องให้ครบ" });
       }
       if (pool) {
         const client = await pool.connect();
@@ -198,24 +204,28 @@ io.on("connection", socket => {
           await client.query("BEGIN");
           await client.query("SELECT pg_advisory_xact_lock($1)", [table]);
           const count = await client.query("SELECT COUNT(*)::int AS total FROM song_queue WHERE table_no=$1", [table]);
-          if (count.rows[0].total >= 2) {
+          if (count.rows[0].total + songs.length > 2) {
             await client.query("ROLLBACK");
-            return reply({ ok: false, message: "โต๊ะนี้เต็ม 2 เพลงแล้ว กรุณารอรอบถัดไป" });
+            return reply({ ok: false, message: "โต๊ะนี้มีเพลงครบ 2 เพลงแล้ว หรือมีที่ว่างไม่พอ กรุณารอรอบถัดไป" });
           }
-          await client.query(
-            "INSERT INTO song_queue(id,table_no,song_title,singer,status) VALUES($1,$2,$3,$4,'waiting')",
-            [crypto.randomUUID(), table, title, singer]
-          );
+          for (const song of songs) {
+            await client.query(
+              "INSERT INTO song_queue(id,table_no,song_title,singer,status) VALUES($1,$2,$3,$4,'waiting')",
+              [crypto.randomUUID(), table, song.title, song.singer]
+            );
+          }
           await client.query("COMMIT");
         } catch (error) {
           await client.query("ROLLBACK");
           throw error;
         } finally { client.release(); }
       } else {
-        if (memorySongs.filter(song => song.table_no === table).length >= 2) {
-          return reply({ ok: false, message: "โต๊ะนี้เต็ม 2 เพลงแล้ว กรุณารอรอบถัดไป" });
+        if (memorySongs.filter(song => song.table_no === table).length + songs.length > 2) {
+          return reply({ ok: false, message: "โต๊ะนี้มีเพลงครบ 2 เพลงแล้ว หรือมีที่ว่างไม่พอ กรุณารอรอบถัดไป" });
         }
-        memorySongs.push({ id: crypto.randomUUID(), table_no: table, song_title: title, singer, status: "waiting", created_at: new Date().toISOString() });
+        for (const song of songs) {
+          memorySongs.push({ id: crypto.randomUUID(), table_no: table, song_title: song.title, singer: song.singer, status: "waiting", created_at: new Date().toISOString() });
+        }
       }
       await broadcastQueue();
       reply({ ok: true, message: "ส่งเพลงสำเร็จแล้ว" });
