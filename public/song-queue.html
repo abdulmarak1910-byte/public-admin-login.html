@@ -52,15 +52,23 @@ button{
       <option value="7">โต๊ะ 7</option>
     </select>
 
-    <label>ชื่อเพลง</label>
-    <input id="title" required maxlength="150"
-      placeholder="พิมพ์ชื่อเพลง">
+    <label>ชื่อเพลงที่ 1</label>
+    <input id="title1" required maxlength="150"
+      placeholder="พิมพ์ชื่อเพลงที่ 1">
 
-    <label>ชื่อนักร้อง</label>
-    <input id="singer" required maxlength="80"
-      placeholder="พิมพ์ชื่อผู้ร้อง">
+    <label>ชื่อนักร้องเพลงที่ 1</label>
+    <input id="singer1" required maxlength="80"
+      placeholder="พิมพ์ชื่อผู้ร้องเพลงที่ 1">
 
-    <button type="submit">ส่งเพลงเข้าคิว</button>
+    <label>ชื่อเพลงที่ 2</label>
+    <input id="title2" required maxlength="150"
+      placeholder="พิมพ์ชื่อเพลงที่ 2">
+
+    <label>ชื่อนักร้องเพลงที่ 2</label>
+    <input id="singer2" required maxlength="80"
+      placeholder="พิมพ์ชื่อผู้ร้องเพลงที่ 2">
+
+    <button type="submit">ส่งเพลงทั้ง 2 เพลงเข้าคิว</button>
   </form>
 
   <div id="message"></div>
@@ -79,12 +87,14 @@ if(typeof io==="function"){
 
     const data={
       table:Number(document.getElementById("table").value),
-      title:document.getElementById("title").value.trim(),
-      singer:document.getElementById("singer").value.trim()
+      songs:[
+        {title:document.getElementById("title1").value.trim(),singer:document.getElementById("singer1").value.trim()},
+        {title:document.getElementById("title2").value.trim(),singer:document.getElementById("singer2").value.trim()}
+      ]
     };
 
-    if(!data.table||!data.title||!data.singer){
-      message.textContent="กรุณากรอกข้อมูลให้ครบ";
+    if(!data.table||data.songs.some(song=>!song.title||!song.singer)){
+      message.textContent="กรุณากรอกชื่อเพลงและชื่อนักร้องให้ครบทั้ง 2 เพลง";
       return;
     }
 
@@ -92,7 +102,7 @@ if(typeof io==="function"){
 
     socket.emit("queue:add",data,(result)=>{
       if(result&&result.ok){
-        message.textContent="ส่งเพลงสำเร็จแล้ว!";
+        message.textContent="ส่งเพลงทั้ง 2 เพลงสำเร็จแล้ว!";
         form.reset();
       }else{
         message.textContent=result?.message||"ส่งเพลงไม่สำเร็จ กรุณาลองใหม่";
